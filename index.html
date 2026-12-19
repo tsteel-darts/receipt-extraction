@@ -1579,6 +1579,143 @@
     };
   }
 
+
+  // Receipt line-amount reconciliation helpers (handles unit price vs total_amount mismatches, e.g., fuel receipts)
+  function getEffectiveItemAmount(item) {
+    const qty = Number(item?.quantity);
+    const price = Number(item?.unit_price);
+    const safeQty = Number.isFinite(qty) && qty > 0 ? qty : 1;
+    const safePrice = Number.isFinite(price) ? price : 0;
+    return safePrice;
+  }
+
+  function reconcileReceiptItemsForAggregation(receipt) {
+    const items = Array.isArray(receipt?.items) ? receipt.items : [];
+    const totalAmount = Number(receipt?.total_amount) || 0;
+    const subtotal = Number(receipt?.subtotal) || 0;
+    const discount = Math.abs(Number(receipt?.total_discount) || 0);
+    const tax8 = Number(receipt?.tax_8) || 0;
+    const tax10 = Number(receipt?.tax_10) || 0;
+    const referenceTotal = totalAmount !== 0 ? totalAmount : (subtotal - discount + tax8 + tax10);
+
+    if (!items.length) {
+      return [{
+        item_name: receipt?.store_name || 'レシート合計',
+        quantity: 1,
+        unit_price: totalAmount,
+        tax_rate: 10,
+        category: 'その他'
+      }];
+    }
+
+    // 1) Existing data rescue: single-line item whose amount differs from total_amount (e.g., fuel unit price 175 vs 4462)
+    if (items.length === 1 && totalAmount !== 0) {
+      const it = items[0];
+      const curAmt = Number(it.unit_price) || 0;
+      const qty = Number(it.quantity) || 1;
+      const productAmt = curAmt * qty;
+      if (Math.abs(curAmt - totalAmount) > 1) {
+        const rescuedAmt = (qty > 1 && Math.abs(productAmt - totalAmount) <= Math.max(5, Math.abs(totalAmount) * 0.05))
+          ? productAmt
+          : totalAmount;
+        return [{
+          ...it,
+          quantity: 1,
+          unit_price: rescuedAmt
+        }];
+      }
+    }
+
+    // 2) Check if items use unit_price * quantity vs already-line-total
+    const sumAsLineTotal = items.reduce((s, it) => s + (Number(it.unit_price) || 0), 0);
+    const sumAsQtyProduct = items.reduce((s, it) => {
+      const q = Number(it.quantity);
+      const p = Number(it.unit_price) || 0;
+      return s + (p * (Number.isFinite(q) && q > 0 ? q : 1));
+    }, 0);
+
+    const diffLine = Math.abs(sumAsLineTotal - referenceTotal);
+    const diffProd = Math.abs(sumAsQtyProduct - referenceTotal);
+    const hasQtyMultiplier = items.some(it => (Number(it.quantity) || 1) > 1 && (Number(it.unit_price) || 0) > 0);
+
+    let workingItems = items.map(it => ({ ...it }));
+    if (hasQtyMultiplier && diffProd < diffLine && diffLine > Math.max(5, Math.abs(referenceTotal) * 0.03)) {
+      workingItems = workingItems.map(it => {
+        const q = Number(it.quantity);
+        const p = Number(it.unit_price) || 0;
+        if (Number.isFinite(q) && q > 1 && p > 0) {
+          return { ...it, quantity: 1, unit_price: p * q };
+        }
+        return it;
+      });
+    }
+
+    // 3) Reconcile large discrepancy between items sum and total_amount proportionally
+    const reconciledSum = workingItems.reduce((s, it) => s + (Number(it.unit_price) || 0), 0);
+    const tolerance = Math.max(5, Math.abs(totalAmount) * 0.05);
+    if (totalAmount !== 0 && reconciledSum !== 0 && Math.abs(reconciledSum - totalAmount) > tolerance) {
+      const positiveItems = workingItems.filter(it => (Number(it.unit_price) || 0) > 0);
+      const posSum = positiveItems.reduce((s, it) => s + (Number(it.unit_price) || 0), 0);
+      const negSum = workingItems.filter(it => (Number(it.unit_price) || 0) < 0)
+        .reduce((s, it) => s + (Number(it.unit_price) || 0), 0);
+      const targetPos = totalAmount - negSum;
+
+      if (positiveItems.length > 0 && posSum > 0 && targetPos > 0) {
+        const ratio = targetPos / posSum;
+        let running = 0;
+        workingItems = workingItems.map((it, idx) => {
+          const val = Number(it.unit_price) || 0;
+          if (val <= 0) return it;
+          const isLastPositive = idx === workingItems.map(x => Number(x.unit_price) || 0).lastIndexOf(
+            positiveItems[positiveItems.length - 1].unit_price
+          );
+          if (isLastPositive && positiveItems.length === 1) {
+            return { ...it, quantity: 1, unit_price: Math.round(targetPos) };
+          }
+          const scaled = Math.round(val * ratio);
+          running += scaled;
+          return { ...it, unit_price: scaled };
+        });
+        const finalPosSum = workingItems.filter(it => (Number(it.unit_price) || 0) > 0)
+          .reduce((s, it) => s + (Number(it.unit_price) || 0), 0);
+        const delta = Math.round(targetPos) - finalPosSum;
+        if (delta !== 0) {
+          const lastPosIdx = [...workingItems].map((it, i) => ({ it, i }))
+            .reverse().find(x => (Number(x.it.unit_price) || 0) > 0)?.i;
+          if (lastPosIdx !== undefined) {
+            workingItems[lastPosIdx].unit_price = (Number(workingItems[lastPosIdx].unit_price) || 0) + delta;
+          }
+        }
+      }
+    }
+
+    return workingItems;
+  }
+
+  function reconcileReceiptOnSave(record) {
+    const items = Array.isArray(record.items) ? record.items : [];
+    const totalAmount = Number(record.total_amount) || 0;
+    if (items.length === 1 && totalAmount !== 0) {
+      const it = items[0];
+      const curAmt = Number(it.unit_price) || 0;
+      const qty = Number(it.quantity) || 1;
+      if (Math.abs(curAmt - totalAmount) > 1) {
+        const productAmt = curAmt * qty;
+        const rescuedAmt = (qty > 1 && Math.abs(productAmt - totalAmount) <= Math.max(5, Math.abs(totalAmount) * 0.05))
+          ? productAmt
+          : totalAmount;
+        record.items = [{ ...it, quantity: 1, unit_price: rescuedAmt }];
+      }
+    } else if (items.length > 1 && totalAmount !== 0) {
+      const reconciled = reconcileReceiptItemsForAggregation(record);
+      const origSum = items.reduce((s, it) => s + (Number(it.unit_price) || 0), 0);
+      if (Math.abs(origSum - totalAmount) > Math.max(5, Math.abs(totalAmount) * 0.05)) {
+        record.items = reconciled;
+      }
+    }
+    return record;
+  }
+
   // Queue Handling
   async function enqueueFiles(fileList) {
     const files = Array.from(fileList || []).filter(f => f.type.startsWith('image/'));
@@ -1840,11 +1977,11 @@
     if (!ready.length) return;
 
     ready.forEach(q => {
-      const record = {
+      const record = reconcileReceiptOnSave({
         id: uid(),
         created_at: new Date().toISOString(),
         ...JSON.parse(JSON.stringify(q.data))
-      };
+      });
       if (!record.store_name) record.store_name = '名称未設定の店舗';
       receipts.push(record);
     });
@@ -1971,18 +2108,15 @@
     $('monthReceiptCount').textContent = `レシート ${monthReceipts.length}件`;
     $('monthItemCount').textContent = `品目 ${totalItems}点`;
 
-    // カテゴリ集計（各明細の unit_price＝行の支払金額 を合算）
+    // カテゴリ集計（整合性チェック・既存1行救済を反映して合算）
     const catTotals = new Map();
     monthReceipts.forEach(r => {
-      if (Array.isArray(r.items) && r.items.length > 0) {
-        r.items.forEach(it => {
-          const cat = it.category || 'その他';
-          const amt = Number(it.unit_price) || 0;
-          catTotals.set(cat, (catTotals.get(cat) || 0) + amt);
-        });
-      } else {
-        catTotals.set('その他', (catTotals.get('その他') || 0) + (Number(r.total_amount) || 0));
-      }
+      const effectiveItems = reconcileReceiptItemsForAggregation(r);
+      effectiveItems.forEach(it => {
+        const cat = it.category || 'その他';
+        const amt = Number(it.unit_price) || 0;
+        catTotals.set(cat, (catTotals.get(cat) || 0) + amt);
+      });
     });
 
     const sortedCats = Array.from(catTotals.entries())
