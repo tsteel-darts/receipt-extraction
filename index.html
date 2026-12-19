@@ -1,0 +1,2453 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>レシート家計簿 AI</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --bg-elevated: #1e293b;
+    --bg-subtle: #162032;
+    --surface-hover: #26354d;
+    --border: #334155;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --text-faint: #64748b;
+    --accent: #0ea5e9;
+    --accent-hover: #38bdf8;
+    --accent-soft: rgba(14, 165, 233, 0.16);
+    --danger: #f43f5e;
+    --danger-soft: rgba(244, 63, 94, 0.15);
+    --success: #10b981;
+    --success-soft: rgba(16, 185, 129, 0.15);
+    --warning: #f59e0b;
+    --warning-soft: rgba(245, 158, 11, 0.16);
+    --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+    --radius: 16px;
+    --radius-sm: 10px;
+    --header-h: 58px;
+    --nav-h: 68px;
+  }
+
+  [data-theme="light"] {
+    --bg: #f1f5f9;
+    --bg-elevated: #ffffff;
+    --bg-subtle: #f8fafc;
+    --surface-hover: #e2e8f0;
+    --border: #cbd5e1;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-faint: #64748b;
+    --accent: #0284c7;
+    --accent-hover: #0369a1;
+    --accent-soft: rgba(2, 132, 199, 0.12);
+    --danger: #e11d48;
+    --danger-soft: rgba(225, 29, 72, 0.1);
+    --success: #059669;
+    --success-soft: rgba(5, 150, 105, 0.12);
+    --warning: #d97706;
+    --warning-soft: rgba(217, 119, 6, 0.12);
+    --shadow: 0 4px 18px rgba(15, 23, 42, 0.08);
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+  }
+
+  button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    border: none;
+    background: none;
+  }
+
+  /* Header */
+  .app-header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    height: var(--header-h);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 700;
+    font-size: 17px;
+    letter-spacing: -0.01em;
+  }
+
+  .brand-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #0ea5e9, #38bdf8);
+    display: grid;
+    place-items: center;
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(14, 165, 233, 0.4);
+  }
+
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    color: var(--text);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    transition: background 0.15s, transform 0.1s;
+  }
+  .icon-btn:active { transform: scale(0.94); }
+  .icon-btn:hover { background: var(--surface-hover); }
+
+  /* Main Container */
+  .app-main {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 14px 14px calc(var(--nav-h) + env(safe-area-inset-bottom) + 96px);
+  }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; animation: fadeIn 0.2s ease; }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Cards */
+  .card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow);
+  }
+
+  .card-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin: 0 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* Upload Action Row */
+  .action-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .upload-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 20px 12px;
+    border-radius: var(--radius);
+    border: 1.5px dashed var(--accent);
+    background: var(--accent-soft);
+    color: var(--text);
+    font-weight: 600;
+    font-size: 14px;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .upload-btn:active { transform: scale(0.97); }
+  .upload-btn svg { color: var(--accent); }
+  .upload-btn small {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+
+  .hidden-input { display: none; }
+
+  /* Warning Banner */
+  .alert-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--warning-soft);
+    border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+    color: var(--text);
+    font-size: 13px;
+    margin-bottom: 14px;
+  }
+  .alert-banner button {
+    white-space: nowrap;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: var(--warning);
+    color: #fff;
+    font-weight: 700;
+    font-size: 12px;
+  }
+
+  /* Progress Bar */
+  .progress-wrap {
+    margin-bottom: 14px;
+  }
+  .progress-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .progress-track {
+    width: 100%;
+    height: 8px;
+    background: var(--bg-subtle);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+    border-radius: 999px;
+    transition: width 0.25s ease;
+  }
+
+  /* Queue Thumbnails */
+  .queue-strip {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    margin-bottom: 4px;
+    scrollbar-width: thin;
+  }
+  .queue-item {
+    position: relative;
+    flex: 0 0 84px;
+    border-radius: 12px;
+    border: 2px solid var(--border);
+    background: var(--bg-subtle);
+    overflow: hidden;
+    padding: 0;
+    transition: border-color 0.15s, transform 0.1s;
+  }
+  .queue-item.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  .queue-thumb {
+    width: 100%;
+    height: 78px;
+    object-fit: cover;
+    display: block;
+    background: #0b1220;
+  }
+  .queue-thumb-placeholder {
+    width: 100%;
+    height: 78px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 10px;
+    color: var(--text-muted);
+    padding: 4px;
+    text-align: center;
+  }
+  .queue-badge {
+    display: block;
+    width: 100%;
+    padding: 3px 4px;
+    font-size: 10px;
+    font-weight: 700;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .badge-pending { background: var(--bg-elevated); color: var(--text-muted); }
+  .badge-processing { background: var(--accent); color: #fff; }
+  .badge-done { background: var(--success); color: #fff; }
+  .badge-error { background: var(--danger); color: #fff; }
+
+  .queue-remove {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.8);
+    color: #fff;
+    font-size: 13px;
+    display: grid;
+    place-items: center;
+    line-height: 1;
+  }
+
+  /* Forms */
+  .field-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .field-full { grid-column: 1 / -1; }
+  .field label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .input, .select {
+    width: 100%;
+    padding: 9px 11px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+    color: var(--text);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .input:focus, .select:focus {
+    border-color: var(--accent);
+  }
+
+  /* Line Items */
+  .item-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .item-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .item-row:hover { background: var(--surface-hover); }
+  .item-main {
+    min-width: 0;
+    flex: 1;
+  }
+  .item-name {
+    font-weight: 600;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .item-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .cat-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+    white-space: nowrap;
+  }
+  .tax-chip {
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+  .item-price {
+    font-weight: 700;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .item-price.neg { color: var(--success); }
+
+  /* Summary Box */
+  .summary-box {
+    border-top: 1px dashed var(--border);
+    padding-top: 12px;
+    margin-top: 6px;
+  }
+  .summary-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    color: var(--text-muted);
+    margin-bottom: 5px;
+  }
+  .summary-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+  .summary-total span:first-child {
+    font-weight: 700;
+    font-size: 15px;
+  }
+  .summary-total .total-val {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--accent);
+    letter-spacing: -0.02em;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 16px;
+    border-radius: var(--radius-sm);
+    font-weight: 700;
+    font-size: 14px;
+    transition: opacity 0.15s, transform 0.1s, background 0.15s;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-secondary { background: var(--bg-subtle); border: 1px solid var(--border); color: var(--text); }
+  .btn-secondary:hover:not(:disabled) { background: var(--surface-hover); }
+  .btn-danger { background: var(--danger-soft); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); }
+  .btn-block { width: 100%; }
+  .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
+
+  /* Floating Save All Bar */
+  .floating-save-bar {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 10px);
+    width: min(calc(100% - 24px), 692px);
+    z-index: 35;
+    display: none;
+  }
+  .floating-save-bar.show { display: block; }
+  .floating-save-btn {
+    width: 100%;
+    padding: 14px 18px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #0ea5e9, #0284c7);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 800;
+    box-shadow: 0 8px 24px rgba(14, 165, 233, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .floating-save-btn:disabled {
+    opacity: 0.5;
+    box-shadow: none;
+  }
+
+  /* Bottom Navigation */
+  .bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    height: calc(var(--nav-h) + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .nav-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    transition: color 0.15s;
+  }
+  .nav-btn.active { color: var(--accent); }
+  .nav-btn svg { width: 22px; height: 22px; }
+
+  /* History & Summary */
+  .month-switcher {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 14px;
+  }
+  .month-label {
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+
+  .hero-total-card {
+    text-align: center;
+    padding: 22px 16px;
+    background: linear-gradient(145deg, var(--bg-elevated), var(--bg-subtle));
+  }
+  .hero-label {
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .hero-amount {
+    font-size: 38px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--text);
+    line-height: 1.15;
+  }
+  .hero-sub {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--text-muted);
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+  }
+
+  /* Category Bars */
+  .cat-bar-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .cat-bar-item {
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-subtle);
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .cat-bar-item:hover { background: var(--surface-hover); }
+  .cat-bar-item.active-filter {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .cat-bar-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+  .cat-bar-name {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 700;
+  }
+  .cat-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .cat-bar-val {
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .cat-bar-pct {
+    font-size: 12px;
+    color: var(--text-muted);
+    min-width: 44px;
+    text-align: right;
+  }
+  .cat-bar-track {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--bg-elevated);
+    overflow: hidden;
+  }
+  .cat-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.3s ease;
+  }
+
+  /* Filter Pills */
+  .filter-active-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+
+  /* Receipt History Accordion */
+  .history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .history-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .history-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 14px;
+    text-align: left;
+    transition: background 0.15s;
+  }
+  .history-head:hover { background: var(--surface-hover); }
+  .history-date {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-muted);
+    min-width: 42px;
+  }
+  .history-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .history-store {
+    font-weight: 700;
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .history-sub {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .history-amount {
+    font-weight: 800;
+    font-size: 16px;
+    white-space: nowrap;
+  }
+  .history-chevron {
+    color: var(--text-faint);
+    transition: transform 0.2s;
+    flex-shrink: 0;
+  }
+  .history-card.open .history-chevron { transform: rotate(180deg); }
+  .history-body {
+    display: none;
+    padding: 0 14px 14px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-subtle);
+  }
+  .history-card.open .history-body { display: block; }
+  .history-detail-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+    font-size: 13px;
+  }
+  .history-detail-row:last-of-type { border-bottom: none; }
+  .history-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border);
+  }
+
+  /* Settings */
+  .tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+  }
+  .tag-chip button {
+    color: var(--text-muted);
+    font-size: 15px;
+    line-height: 1;
+    padding: 0 2px;
+  }
+  .tag-chip button:hover { color: var(--danger); }
+
+  .settings-btn-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .inline-row {
+    display: flex;
+    gap: 8px;
+  }
+  .inline-row .input { flex: 1; }
+
+  .help-text {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin: 6px 0 0;
+  }
+
+  .empty-state {
+    text-align: center;
+    padding: 36px 16px;
+    color: var(--text-muted);
+    font-size: 14px;
+  }
+  .empty-state svg {
+    opacity: 0.4;
+    margin-bottom: 10px;
+  }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(2, 6, 23, 0.7);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 12px;
+  }
+  .modal-backdrop.open { display: flex; }
+  @media (min-width: 600px) {
+    .modal-backdrop { align-items: center; }
+  }
+  .modal-box {
+    width: 100%;
+    max-width: 480px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 18px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+  .modal-title {
+    margin: 0 0 14px;
+    font-size: 16px;
+    font-weight: 800;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .modal-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .modal-actions .btn { flex: 1; }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    top: calc(var(--header-h) + 12px);
+    left: 50%;
+    transform: translateX(-50%) translateY(-16px);
+    z-index: 120;
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: #0f172a;
+    color: #f8fafc;
+    border: 1px solid var(--border);
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    max-width: calc(100% - 28px);
+    text-align: center;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  .toast.success { background: #065f46; border-color: #10b981; }
+  .toast.error { background: #881337; border-color: #f43f5e; }
+
+  .spinner {
+    width: 16px;
+    height: 16px;
+    border: 2.5px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .search-wrap {
+    position: relative;
+    margin-bottom: 12px;
+  }
+  .search-wrap svg {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-faint);
+    pointer-events: none;
+  }
+  .search-wrap .input { padding-left: 36px; }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <div class="brand-icon" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/>
+        <path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/>
+      </svg>
+    </div>
+    <span>レシート家計簿 AI</span>
+  </div>
+  <button id="themeToggleBtn" class="icon-btn" type="button" aria-label="テーマ切り替え" title="ダーク／ライト切り替え">
+    <svg id="themeIconSun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+    </svg>
+    <svg id="themeIconMoon" style="display:none" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+    </svg>
+  </button>
+</header>
+
+<main class="app-main">
+
+  <!-- ① 読み取りタブ -->
+  <section id="tab-scan" class="tab-panel active">
+    <div id="apiKeyBanner" class="alert-banner" style="display:none;">
+      <span>Gemini APIキーが未設定です。解析を始める前に設定してください。</span>
+      <button type="button" id="goSettingsBtn">設定へ</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>レシートを追加</span>
+        <button type="button" id="manualAddReceiptBtn" class="btn btn-secondary btn-sm">＋ 手入力で作成</button>
+      </div>
+      <div class="action-grid">
+        <button type="button" id="cameraBtn" class="upload-btn">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+            <circle cx="12" cy="13" r="3"/>
+          </svg>
+          <span>カメラで撮影</span>
+          <small>1枚ずつすぐ撮影</small>
+        </button>
+        <button type="button" id="multiFileBtn" class="upload-btn">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
+            <circle cx="9" cy="9" r="2"/>
+            <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+          </svg>
+          <span>複数画像を選択</span>
+          <small>アルバムから一括解析</small>
+        </button>
+      </div>
+      <input id="cameraInput" class="hidden-input" type="file" accept="image/*" capture="environment">
+      <input id="multiFileInput" class="hidden-input" type="file" accept="image/*" multiple>
+      <p class="help-text">送信前に長辺1200px・JPEG品質0.8へ自動圧縮します。解析完了後、元画像は破棄され軽量なJSONのみ保存されます。</p>
+    </div>
+
+    <!-- 進捗＆キュー -->
+    <div id="queueSection" class="card" style="display:none;">
+      <div id="progressWrap" class="progress-wrap" style="display:none;">
+        <div class="progress-head">
+          <span id="progressStatus">待機中</span>
+          <span id="progressPercent" class="num">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+      </div>
+      <div class="card-title">
+        <span id="queueCountLabel">処理キュー (0枚)</span>
+        <button type="button" id="clearQueueBtn" class="btn btn-danger btn-sm">キューをクリア</button>
+      </div>
+      <div id="queueStrip" class="queue-strip"></div>
+    </div>
+
+    <!-- 選択中レシートのプレビュー＆編集 -->
+    <div id="previewCard" class="card" style="display:none;">
+      <div class="card-title">
+        <span>レシート内容の確認・編集</span>
+        <span id="previewStatusBadge" class="tax-chip"></span>
+      </div>
+
+      <div id="previewErrorBox" class="alert-banner" style="display:none; background:var(--danger-soft); border-color:var(--danger);">
+        <span id="previewErrorText"></span>
+        <button type="button" id="retryParseBtn" style="background:var(--danger);">再解析</button>
+      </div>
+
+      <div class="field-grid">
+        <div class="field">
+          <label for="pvDate">購入日</label>
+          <input id="pvDate" type="date" class="input num">
+        </div>
+        <div class="field">
+          <label for="pvPayment">支払い方法</label>
+          <select id="pvPayment" class="select">
+            <option value="現金">現金</option>
+            <option value="クレジットカード">クレジットカード</option>
+            <option value="電子マネー">電子マネー</option>
+            <option value="QR決済">QR決済</option>
+            <option value="不明">不明</option>
+          </select>
+        </div>
+        <div class="field field-full">
+          <label for="pvStore">店名</label>
+          <input id="pvStore" type="text" class="input" placeholder="例：ライフ 伏見店">
+        </div>
+      </div>
+
+      <div class="card-title" style="margin-top:14px;">
+        <span>品目明細</span>
+        <button type="button" id="addItemBtn" class="btn btn-secondary btn-sm">＋ 明細を追加</button>
+      </div>
+      <div id="pvItemList" class="item-list"></div>
+
+      <div class="summary-box">
+        <div class="summary-row">
+          <span>小計</span>
+          <span class="num"><input id="pvSubtotal" type="number" class="input num" style="width:120px; padding:5px 8px; text-align:right;"></span>
+        </div>
+        <div class="summary-row">
+          <span>値引き・割引合計</span>
+          <span class="num"><input id="pvDiscount" type="number" class="input num" style="width:120px; padding:5px 8px; text-align:right;"></span>
+        </div>
+        <div class="summary-row">
+          <span>消費税 (8%対象)</span>
+          <span class="num"><input id="pvTax8" type="number" class="input num" style="width:120px; padding:5px 8px; text-align:right;"></span>
+        </div>
+        <div class="summary-row">
+          <span>消費税 (10%対象)</span>
+          <span class="num"><input id="pvTax10" type="number" class="input num" style="width:120px; padding:5px 8px; text-align:right;"></span>
+        </div>
+        <div class="summary-total">
+          <span>合計金額（税込）</span>
+          <span id="pvTotalDisplay" class="total-val num">¥0</span>
+        </div>
+        <div style="display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:6px;">
+          <label for="pvTotalInput" style="font-size:11px; color:var(--text-muted);">合計を直接修正:</label>
+          <input id="pvTotalInput" type="number" class="input num" style="width:130px; padding:5px 8px; text-align:right;">
+        </div>
+      </div>
+    </div>
+
+    <div id="scanEmptyState" class="empty-state">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/>
+        <path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/>
+      </svg>
+      <div>レシートを撮影または複数選択すると、<br>AIが品目・税率・カテゴリまで自動で読み取ります。</div>
+    </div>
+  </section>
+
+  <!-- ② 履歴・集計タブ -->
+  <section id="tab-history" class="tab-panel">
+    <div class="month-switcher">
+      <button type="button" id="prevMonthBtn" class="icon-btn" aria-label="前月">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <div id="currentMonthLabel" class="month-label num">2026年 12月</div>
+      <button type="button" id="nextMonthBtn" class="icon-btn" aria-label="翌月">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+    </div>
+
+    <div class="card hero-total-card">
+      <div class="hero-label">選択月の総支出</div>
+      <div id="monthTotalAmount" class="hero-amount num">¥0</div>
+      <div class="hero-sub num">
+        <span id="monthReceiptCount">レシート 0件</span>
+        <span id="monthItemCount">品目 0点</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>カテゴリ別集計</span>
+        <span style="font-size:11px; font-weight:500;">タップで絞り込み</span>
+      </div>
+      <div id="categoryBars" class="cat-bar-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>履歴リスト</span>
+        <span id="historyCountLabel" class="num" style="font-size:12px;">0件</span>
+      </div>
+
+      <div class="search-wrap">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="historySearchInput" type="search" class="input" placeholder="店名・商品名で検索...">
+      </div>
+
+      <div id="categoryFilterBar" class="filter-active-bar" style="display:none;">
+        <span id="categoryFilterLabel"></span>
+        <button type="button" id="clearCategoryFilterBtn" class="btn btn-secondary btn-sm">解除</button>
+      </div>
+
+      <div id="historyList" class="history-list"></div>
+    </div>
+  </section>
+
+  <!-- ③ 設定タブ -->
+  <section id="tab-settings" class="tab-panel">
+    <div class="card">
+      <div class="card-title"><span>Gemini API 設定</span></div>
+      <div class="field" style="margin-bottom:10px;">
+        <label for="apiKeyInput">Google Gemini APIキー（localStorageに保存）</label>
+        <input id="apiKeyInput" type="password" class="input" placeholder="AIza..." autocomplete="off">
+      </div>
+      <div class="field" style="margin-bottom:12px;">
+        <label for="modelSelect">使用モデル</label>
+        <select id="modelSelect" class="select">
+          <option value="gemini-2.5-flash">gemini-2.5-flash（推奨）</option>
+          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite（高速・軽量）</option>
+        </select>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" id="saveApiKeyBtn" class="btn btn-primary" style="flex:1;">APIキーを保存</button>
+        <button type="button" id="deleteApiKeyBtn" class="btn btn-danger">削除</button>
+      </div>
+      <p id="apiKeyStatus" class="help-text"></p>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>カスタムカテゴリ管理</span></div>
+      <div class="inline-row">
+        <input id="customCategoryInput" type="text" class="input" placeholder="新しいカテゴリ名（例：推し活）" maxlength="20">
+        <button type="button" id="addCategoryBtn" class="btn btn-primary">追加</button>
+      </div>
+      <p class="help-text">追加したカテゴリはAIの自動分類候補にも自動で反映されます。</p>
+      <div id="customCategoryList" class="tag-list"></div>
+      <div style="margin-top:14px;">
+        <div style="font-size:11px; color:var(--text-muted); font-weight:600; margin-bottom:6px;">基本カテゴリ（12種）</div>
+        <div id="defaultCategoryList" class="tag-list"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>データ引き継ぎ・書き出し</span></div>
+      <div class="settings-btn-stack">
+        <button type="button" id="exportJsonBtn" class="btn btn-secondary btn-block">JSONでエクスポート（全履歴＋カスタム設定）</button>
+        <button type="button" id="importJsonBtn" class="btn btn-secondary btn-block">JSONからインポート（復元・統合）</button>
+        <button type="button" id="exportCsvBtn" class="btn btn-primary btn-block">CSVでダウンロード（UTF-8 BOM付き）</button>
+      </div>
+      <input id="importJsonInput" class="hidden-input" type="file" accept=".json,application/json">
+      <p class="help-text">機種変更時などはJSONエクスポート→新端末でインポートしてください。CSVはExcel等で文字化けせず開けます。</p>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>データ管理</span></div>
+      <button type="button" id="clearAllDataBtn" class="btn btn-danger btn-block">保存済みの履歴をすべて削除</button>
+      <p id="storageStats" class="help-text num"></p>
+    </div>
+  </section>
+
+</main>
+
+<!-- Floating Save All Button (読み取りタブ用) -->
+<div id="floatingSaveBar" class="floating-save-bar">
+  <button type="button" id="saveAllBtn" class="floating-save-btn">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+    <span id="saveAllBtnText">すべてまとめて保存</span>
+  </button>
+</div>
+
+<!-- Bottom Navigation -->
+<nav class="bottom-nav" aria-label="メインナビゲーション">
+  <button type="button" class="nav-btn active" data-tab="scan">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" x2="17" y1="12" y2="12"/>
+    </svg>
+    <span>読み取り</span>
+  </button>
+  <button type="button" class="nav-btn" data-tab="history">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/>
+    </svg>
+    <span>履歴・集計</span>
+  </button>
+  <button type="button" class="nav-btn" data-tab="settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </svg>
+    <span>設定</span>
+  </button>
+</nav>
+
+<!-- 品目編集モーダル -->
+<div id="itemModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle">
+  <div class="modal-box">
+    <h3 id="itemModalTitle" class="modal-title">
+      <span>品目を編集</span>
+      <button type="button" id="closeItemModalBtn" class="icon-btn" style="width:32px; height:32px;">✕</button>
+    </h3>
+    <div class="field" style="margin-bottom:10px;">
+      <label for="miName">商品名</label>
+      <input id="miName" type="text" class="input" placeholder="例：牛乳 1L">
+    </div>
+    <div class="field-grid">
+      <div class="field">
+        <label for="miQty">数量</label>
+        <input id="miQty" type="number" step="any" class="input num" value="1">
+      </div>
+      <div class="field">
+        <label for="miPrice">金額／単価（値引きはマイナス）</label>
+        <input id="miPrice" type="number" class="input num" placeholder="0">
+      </div>
+    </div>
+    <div class="field-grid">
+      <div class="field">
+        <label for="miTax">税率</label>
+        <select id="miTax" class="select">
+          <option value="8">8%（軽減税率）</option>
+          <option value="10">10%（標準税率）</option>
+          <option value="0">0%（非課税・対象外）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="miCategory">カテゴリ</label>
+        <select id="miCategory" class="select"></select>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" id="deleteItemModalBtn" class="btn btn-danger">削除</button>
+      <button type="button" id="saveItemModalBtn" class="btn btn-primary">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- JSONインポート確認モーダル -->
+<div id="importModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+  <div class="modal-box">
+    <h3 id="importModalTitle" class="modal-title">
+      <span>データのインポート方法</span>
+      <button type="button" id="closeImportModalBtn" class="icon-btn" style="width:32px; height:32px;">✕</button>
+    </h3>
+    <p id="importSummaryText" style="font-size:14px; color:var(--text-muted); margin:0 0 12px;"></p>
+    <div class="settings-btn-stack">
+      <button type="button" id="importMergeBtn" class="btn btn-primary btn-block">既存データと統合（重複IDはスキップ）</button>
+      <button type="button" id="importOverwriteBtn" class="btn btn-danger btn-block">既存データをすべて上書きして復元</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const STORAGE_KEYS = {
+    API_KEY: 'rk_gemini_api_key',
+    MODEL: 'rk_gemini_model',
+    THEME: 'rk_theme',
+    CUSTOM_CATS: 'rk_custom_categories',
+    RECEIPTS: 'rk_receipts_v1'
+  };
+
+  const DEFAULT_CATEGORIES = [
+    '食料品', 'お酒・嗜好品', '外食・カフェ', 'コンビニ・軽食',
+    '日用品・雑貨', '医療・健康', '交通・移動', '衣類・美容',
+    '趣味・娯楽', '子ども・ペット', '光熱・通信・固定費', 'その他'
+  ];
+
+  const CATEGORY_COLORS = {
+    '食料品': '#10b981',
+    'お酒・嗜好品': '#f59e0b',
+    '外食・カフェ': '#f97316',
+    'コンビニ・軽食': '#eab308',
+    '日用品・雑貨': '#0ea5e9',
+    '医療・健康': '#ec4899',
+    '交通・移動': '#6366f1',
+    '衣類・美容': '#a855f7',
+    '趣味・娯楽': '#14b8a6',
+    '子ども・ペット': '#fb7185',
+    '光熱・通信・固定費': '#64748b',
+    'その他': '#94a3b8'
+  };
+
+  const CUSTOM_COLOR_PALETTE = [
+    '#38bdf8', '#22c55e', '#facc15', '#fb923c', '#f472b6', '#818cf8', '#2dd4bf', '#c084fc'
+  ];
+
+  // App State
+  let receipts = [];
+  let customCategories = [];
+  let queue = []; // { id, status: 'pending'|'processing'|'done'|'error', thumbUrl, compressedBase64, error, data }
+  let selectedQueueId = null;
+  let isProcessingQueue = false;
+  let activeTab = 'scan';
+
+  const now = new Date();
+  let viewYear = now.getFullYear();
+  let viewMonth = now.getMonth() + 1; // 1..12
+  let activeCategoryFilter = null;
+  let openReceiptIds = new Set();
+
+  // Modal state
+  let editingTarget = null; // { mode: 'queue'|'history', recordId, itemIndex (-1 for new) }
+  let pendingImportPayload = null;
+
+  // Helpers
+  const $ = (id) => document.getElementById(id);
+  const yen = (n) => '¥' + Math.round(Number(n) || 0).toLocaleString('ja-JP');
+  const todayStr = () => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const uid = () => 'r_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  const getAllCategories = () => [...DEFAULT_CATEGORIES, ...customCategories];
+  const getCategoryColor = (cat) => {
+    if (CATEGORY_COLORS[cat]) return CATEGORY_COLORS[cat];
+    const idx = customCategories.indexOf(cat);
+    if (idx >= 0) return CUSTOM_COLOR_PALETTE[idx % CUSTOM_COLOR_PALETTE.length];
+    return '#94a3b8';
+  };
+  const escapeHtml = (str) => String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  let toastTimer = null;
+  function showToast(msg, type = '') {
+    const el = $('toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (type ? ' ' + type : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  // Persistence
+  function loadState() {
+    const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME) || 'dark';
+    applyTheme(savedTheme);
+
+    try {
+      const cc = JSON.parse(localStorage.getItem(STORAGE_KEYS.CUSTOM_CATS) || '[]');
+      customCategories = Array.isArray(cc) ? cc.filter(Boolean) : [];
+    } catch { customCategories = []; }
+
+    try {
+      const rs = JSON.parse(localStorage.getItem(STORAGE_KEYS.RECEIPTS) || '[]');
+      receipts = Array.isArray(rs) ? rs : [];
+    } catch { receipts = []; }
+
+    const apiKey = localStorage.getItem(STORAGE_KEYS.API_KEY) || '';
+    $('apiKeyInput').value = apiKey;
+    const model = localStorage.getItem(STORAGE_KEYS.MODEL) || 'gemini-2.5-flash';
+    $('modelSelect').value = model;
+    updateApiKeyStatusUI();
+  }
+
+  function saveReceipts() {
+    localStorage.setItem(STORAGE_KEYS.RECEIPTS, JSON.stringify(receipts));
+    updateStorageStats();
+  }
+
+  function saveCustomCategories() {
+    localStorage.setItem(STORAGE_KEYS.CUSTOM_CATS, JSON.stringify(customCategories));
+  }
+
+  function updateStorageStats() {
+    const bytes = new Blob([localStorage.getItem(STORAGE_KEYS.RECEIPTS) || '[]']).size;
+    const kb = (bytes / 1024).toFixed(1);
+    $('storageStats').textContent = `保存済みレシート: ${receipts.length}件（約 ${kb} KB）`;
+  }
+
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem(STORAGE_KEYS.THEME, theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f172a' : '#f1f5f9');
+    $('themeIconSun').style.display = theme === 'dark' ? 'block' : 'none';
+    $('themeIconMoon').style.display = theme === 'dark' ? 'none' : 'block';
+  }
+
+  function updateApiKeyStatusUI() {
+    const hasKey = !!(localStorage.getItem(STORAGE_KEYS.API_KEY) || '').trim();
+    $('apiKeyBanner').style.display = hasKey ? 'none' : 'flex';
+    $('apiKeyStatus').textContent = hasKey
+      ? 'APIキーは保存されています（このブラウザ内のみ保持）。'
+      : 'APIキーは未設定です。';
+  }
+
+  // Navigation
+  function switchTab(tabName) {
+    activeTab = tabName;
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    $(`tab-${tabName}`).classList.add('active');
+    document.querySelector(`.nav-btn[data-tab="${tabName}"]`).classList.add('active');
+    updateFloatingSaveBar();
+    if (tabName === 'history') renderHistoryTab();
+    if (tabName === 'settings') renderSettingsTab();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function updateFloatingSaveBar() {
+    const saveable = queue.filter(q => q.status === 'done' && q.data);
+    const bar = $('floatingSaveBar');
+    if (activeTab === 'scan' && saveable.length > 0) {
+      bar.classList.add('show');
+      $('saveAllBtnText').textContent = `すべてまとめて保存（${saveable.length}件）`;
+      $('saveAllBtn').disabled = isProcessingQueue;
+    } else {
+      bar.classList.remove('show');
+    }
+  }
+
+  // Image Compression (Canvas -> max 1200px, JPEG 0.8)
+  function compressImageToBase64(file, maxSide = 1200, quality = 0.8) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('画像形式に対応していません'));
+        img.onload = () => {
+          let w = img.naturalWidth;
+          let h = img.naturalHeight;
+          if (w > maxSide || h > maxSide) {
+            if (w >= h) {
+              h = Math.round((h * maxSide) / w);
+              w = maxSide;
+            } else {
+              w = Math.round((w * maxSide) / h);
+              h = maxSide;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          const base64 = dataUrl.split(',')[1];
+          // プレビュー用の軽量サムネイル（解析後に即破棄するためメモリのみ保持）
+          resolve({ base64, dataUrl });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Gemini API Structured Output Call
+  async function analyzeReceiptWithGemini(base64Jpeg) {
+    const apiKey = (localStorage.getItem(STORAGE_KEYS.API_KEY) || '').trim();
+    if (!apiKey) throw new Error('APIキーが設定されていません');
+    const model = localStorage.getItem(STORAGE_KEYS.MODEL) || 'gemini-2.5-flash';
+    const categories = getAllCategories();
+
+    const responseSchema = {
+      type: 'OBJECT',
+      properties: {
+        date: { type: 'STRING', description: '購入日 YYYY-MM-DD 形式。不明な場合は今日の日付' },
+        store_name: { type: 'STRING', description: '店名' },
+        payment_method: {
+          type: 'STRING',
+          enum: ['現金', 'クレジットカード', '電子マネー', 'QR決済', '不明']
+        },
+        subtotal: { type: 'NUMBER', description: '小計（税抜または割引前金額）' },
+        total_discount: { type: 'NUMBER', description: '値引き・クーポン割引の合計額（正の数値、なければ0）' },
+        tax_8: { type: 'NUMBER', description: '8%対象消費税額（印字がなければ0）' },
+        tax_10: { type: 'NUMBER', description: '10%対象消費税額（印字がなければ0）' },
+        total_amount: { type: 'NUMBER', description: '最終的な支払合計金額（税込）' },
+        items: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              item_name: { type: 'STRING', description: '商品名または値引き内容' },
+              quantity: { type: 'NUMBER', description: '数量（記載がなければ1）' },
+              unit_price: { type: 'NUMBER', description: '単価または行の金額（値引き行の場合はマイナス値）' },
+              tax_rate: { type: 'INTEGER', description: '税率 8, 10, または 0' },
+              category: { type: 'STRING', enum: categories }
+            },
+            required: ['item_name', 'quantity', 'unit_price', 'tax_rate', 'category']
+          }
+        }
+      },
+      required: ['date', 'store_name', 'payment_method', 'subtotal', 'total_discount', 'tax_8', 'tax_10', 'total_amount', 'items']
+    };
+
+    const promptText = [
+      'この日本のレシート画像から支出情報を正確に抽出し、指定されたJSONスキーマに従って出力してください。',
+      `- 今日の日付は ${todayStr()} です。日付が印字されていない場合は今日の日付を使用してください。`,
+      '- 軽減税率（*印や※印など）の商品は tax_rate を 8、通常税率は 10、非課税・対象外は 0 にしてください。',
+      '- 値引き・割引行も1行として items に含め、unit_price はマイナス値にしてください。',
+      '- total_discount には割引合計額を正の数値（または0）で入れてください。',
+      `- category は次の候補から最も適切なものを選択してください: ${categories.join(', ')}`
+    ].join('\n');
+
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const body = {
+      contents: [{
+        parts: [
+          { text: promptText },
+          { inlineData: { mimeType: 'image/jpeg', data: base64Jpeg } }
+        ]
+      }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+        responseSchema
+      }
+    };
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const errJson = await res.json();
+        detail = errJson?.error?.message || detail;
+      } catch {}
+      throw new Error(`解析エラー: ${detail}`);
+    }
+
+    const json = await res.json();
+    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error('AIから有効な応答が得られませんでした');
+
+    const parsed = JSON.parse(text);
+    return normalizeReceiptData(parsed);
+  }
+
+  function normalizeReceiptData(raw) {
+    const validCats = new Set(getAllCategories());
+    const validPayments = new Set(['現金', 'クレジットカード', '電子マネー', 'QR決済', '不明']);
+    const items = Array.isArray(raw.items) ? raw.items.map(it => ({
+      item_name: String(it.item_name || '品目').trim(),
+      quantity: Number(it.quantity) || 1,
+      unit_price: Number(it.unit_price) || 0,
+      tax_rate: [0, 8, 10].includes(Number(it.tax_rate)) ? Number(it.tax_rate) : 10,
+      category: validCats.has(it.category) ? it.category : 'その他'
+    })) : [];
+
+    const dateValid = typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.date);
+    return {
+      date: dateValid ? raw.date : todayStr(),
+      store_name: String(raw.store_name || '不明な店舗').trim(),
+      payment_method: validPayments.has(raw.payment_method) ? raw.payment_method : '不明',
+      subtotal: Number(raw.subtotal) || 0,
+      total_discount: Math.abs(Number(raw.total_discount) || 0),
+      tax_8: Number(raw.tax_8) || 0,
+      tax_10: Number(raw.tax_10) || 0,
+      total_amount: Number(raw.total_amount) || 0,
+      items
+    };
+  }
+
+  // Queue Handling
+  async function enqueueFiles(fileList) {
+    const files = Array.from(fileList || []).filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;
+
+    const apiKey = (localStorage.getItem(STORAGE_KEYS.API_KEY) || '').trim();
+    if (!apiKey) {
+      showToast('先に「設定」でGemini APIキーを入力してください', 'error');
+      switchTab('settings');
+      return;
+    }
+
+    for (const file of files) {
+      const qItem = {
+        id: uid(),
+        status: 'pending',
+        thumbUrl: null,
+        compressedBase64: null,
+        error: null,
+        data: null,
+        _rawFile: file
+      };
+      queue.push(qItem);
+      if (!selectedQueueId) selectedQueueId = qItem.id;
+    }
+
+    renderQueueSection();
+    processQueueSequentially();
+  }
+
+  async function processQueueSequentially() {
+    if (isProcessingQueue) return;
+    isProcessingQueue = true;
+    updateFloatingSaveBar();
+
+    const total = queue.length;
+    while (true) {
+      const nextIdx = queue.findIndex(q => q.status === 'pending');
+      if (nextIdx === -1) break;
+
+      const item = queue[nextIdx];
+      item.status = 'processing';
+      item.error = null;
+      selectedQueueId = item.id;
+
+      const doneCount = queue.filter(q => q.status === 'done' || q.status === 'error').length;
+      const pct = Math.round((doneCount / Math.max(queue.length, 1)) * 100);
+      updateProgressUI(`解析中（${doneCount + 1} / ${queue.length} 枚目）`, pct, true);
+      renderQueueSection();
+
+      try {
+        if (item._rawFile && !item.compressedBase64) {
+          const { base64, dataUrl } = await compressImageToBase64(item._rawFile, 1200, 0.8);
+          item.compressedBase64 = base64;
+          item.thumbUrl = dataUrl;
+          delete item._rawFile;
+          renderQueueSection();
+        }
+        const parsed = await analyzeReceiptWithGemini(item.compressedBase64);
+        item.data = parsed;
+        item.status = 'done';
+        // 重要: 解析完了後、元画像データ（base64）は即時破棄しメモリを解放
+        item.compressedBase64 = null;
+        item.thumbUrl = null;
+      } catch (err) {
+        item.status = 'error';
+        item.error = err.message || '解析に失敗しました';
+      }
+
+      const afterDone = queue.filter(q => q.status === 'done' || q.status === 'error').length;
+      const afterPct = Math.round((afterDone / Math.max(queue.length, 1)) * 100);
+      updateProgressUI(
+        afterDone === queue.length ? `完了（${afterDone} / ${queue.length} 枚目）` : `解析中（${afterDone + 1} / ${queue.length} 枚目）`,
+        afterPct,
+        true
+      );
+      renderQueueSection();
+    }
+
+    isProcessingQueue = false;
+    updateFloatingSaveBar();
+    if (total > 0) {
+      const okCount = queue.filter(q => q.status === 'done').length;
+      if (okCount > 0) showToast(`${okCount}件のレシートを読み取りました`, 'success');
+    }
+  }
+
+  function updateProgressUI(text, pct, show) {
+    const wrap = $('progressWrap');
+    wrap.style.display = show ? 'block' : 'none';
+    $('progressStatus').textContent = text;
+    $('progressPercent').textContent = `${pct}%`;
+    $('progressFill').style.width = `${pct}%`;
+  }
+
+  function renderQueueSection() {
+    const hasQueue = queue.length > 0;
+    $('queueSection').style.display = hasQueue ? 'block' : 'none';
+    $('scanEmptyState').style.display = hasQueue ? 'none' : 'block';
+    $('queueCountLabel').textContent = `処理キュー (${queue.length}枚)`;
+
+    const strip = $('queueStrip');
+    strip.innerHTML = '';
+
+    queue.forEach((q, idx) => {
+      const btn = document.createElement('div');
+      btn.className = 'queue-item' + (q.id === selectedQueueId ? ' selected' : '');
+      btn.setAttribute('role', 'button');
+      btn.setAttribute('tabindex', '0');
+
+      let badgeClass = 'badge-pending';
+      let badgeText = '待機中';
+      if (q.status === 'processing') { badgeClass = 'badge-processing'; badgeText = '解析中'; }
+      else if (q.status === 'done') { badgeClass = 'badge-done'; badgeText = '完了'; }
+      else if (q.status === 'error') { badgeClass = 'badge-error'; badgeText = 'エラー'; }
+
+      let inner = '';
+      if (q.thumbUrl) {
+        inner = `<img class="queue-thumb" src="${q.thumbUrl}" alt="レシート${idx + 1}">`;
+      } else if (q.status === 'done' && q.data) {
+        inner = `<div class="queue-thumb-placeholder">
+          <strong style="color:var(--text); font-size:11px; max-width:74px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(q.data.store_name)}</strong>
+          <span class="num" style="color:var(--accent); font-weight:700;">${yen(q.data.total_amount)}</span>
+        </div>`;
+      } else {
+        inner = `<div class="queue-thumb-placeholder"><span>#${idx + 1}</span><span>${badgeText}</span></div>`;
+      }
+
+      btn.innerHTML = `${inner}<span class="queue-badge ${badgeClass}">${badgeText}</span><button type="button" class="queue-remove" aria-label="削除">×</button>`;
+
+      btn.addEventListener('click', (e) => {
+        if (e.target.closest('.queue-remove')) return;
+        selectedQueueId = q.id;
+        renderQueueSection();
+      });
+      btn.querySelector('.queue-remove').addEventListener('click', (e) => {
+        e.stopPropagation();
+        queue = queue.filter(x => x.id !== q.id);
+        if (selectedQueueId === q.id) selectedQueueId = queue[0]?.id || null;
+        if (queue.length === 0) updateProgressUI('', 0, false);
+        renderQueueSection();
+      });
+
+      strip.appendChild(btn);
+    });
+
+    renderPreviewCard();
+    updateFloatingSaveBar();
+  }
+
+  function renderPreviewCard() {
+    const q = queue.find(x => x.id === selectedQueueId);
+    const card = $('previewCard');
+    if (!q) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = 'block';
+
+    const statusMap = {
+      pending: '待機中',
+      processing: '解析中...',
+      done: '編集可能',
+      error: '解析エラー'
+    };
+    $('previewStatusBadge').textContent = statusMap[q.status] || '';
+
+    const errBox = $('previewErrorBox');
+    if (q.status === 'error') {
+      errBox.style.display = 'flex';
+      $('previewErrorText').textContent = q.error || '解析に失敗しました';
+      $('retryParseBtn').style.display = q.compressedBase64 ? 'inline-block' : 'none';
+    } else {
+      errBox.style.display = 'none';
+    }
+
+    const d = q.data;
+    const inputsDisabled = !d;
+    ['pvDate', 'pvPayment', 'pvStore', 'pvSubtotal', 'pvDiscount', 'pvTax8', 'pvTax10', 'pvTotalInput', 'addItemBtn']
+      .forEach(id => $(id).disabled = inputsDisabled);
+
+    if (!d) {
+      $('pvDate').value = '';
+      $('pvStore').value = '';
+      $('pvSubtotal').value = '';
+      $('pvDiscount').value = '';
+      $('pvTax8').value = '';
+      $('pvTax10').value = '';
+      $('pvTotalInput').value = '';
+      $('pvTotalDisplay').textContent = '¥0';
+      $('pvItemList').innerHTML = `<div class="empty-state" style="padding:18px;">${q.status === 'processing' ? 'AIがレシートを読み取っています...' : '解析待ちです'}</div>`;
+      return;
+    }
+
+    $('pvDate').value = d.date;
+    $('pvPayment').value = d.payment_method;
+    $('pvStore').value = d.store_name;
+    $('pvSubtotal').value = d.subtotal;
+    $('pvDiscount').value = d.total_discount;
+    $('pvTax8').value = d.tax_8;
+    $('pvTax10').value = d.tax_10;
+    $('pvTotalInput').value = d.total_amount;
+    $('pvTotalDisplay').textContent = yen(d.total_amount);
+
+    const listEl = $('pvItemList');
+    if (!d.items.length) {
+      listEl.innerHTML = '<div class="empty-state" style="padding:14px;">品目がありません。「＋ 明細を追加」で追加できます。</div>';
+    } else {
+      listEl.innerHTML = '';
+      d.items.forEach((it, idx) => {
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        const color = getCategoryColor(it.category);
+        const linePrice = Number(it.unit_price) || 0;
+        row.innerHTML = `
+          <div class="item-main">
+            <div class="item-name">${escapeHtml(it.item_name)}</div>
+            <div class="item-meta">
+              <span class="cat-badge" style="background:${color}">${escapeHtml(it.category)}</span>
+              <span class="tax-chip num">${it.tax_rate}%</span>
+              <span class="num">数量 ${it.quantity}</span>
+            </div>
+          </div>
+          <div class="item-price num ${linePrice < 0 ? 'neg' : ''}">${yen(linePrice)}</div>
+        `;
+        row.addEventListener('click', () => openItemModal('queue', q.id, idx));
+        listEl.appendChild(row);
+      });
+    }
+  }
+
+  function createManualReceipt() {
+    const id = uid();
+    queue.push({
+      id,
+      status: 'done',
+      thumbUrl: null,
+      compressedBase64: null,
+      error: null,
+      data: {
+        date: todayStr(),
+        store_name: '',
+        payment_method: '現金',
+        subtotal: 0,
+        total_discount: 0,
+        tax_8: 0,
+        tax_10: 0,
+        total_amount: 0,
+        items: []
+      }
+    });
+    selectedQueueId = id;
+    renderQueueSection();
+    $('pvStore').focus();
+  }
+
+  function saveAllQueuedReceipts() {
+    const ready = queue.filter(q => q.status === 'done' && q.data);
+    if (!ready.length) return;
+
+    ready.forEach(q => {
+      const record = {
+        id: uid(),
+        created_at: new Date().toISOString(),
+        ...JSON.parse(JSON.stringify(q.data))
+      };
+      if (!record.store_name) record.store_name = '名称未設定の店舗';
+      receipts.push(record);
+    });
+
+    // 日付降順でソート
+    receipts.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created_at || '').localeCompare(a.created_at || ''));
+    saveReceipts();
+
+    // 保存済みのものをキューから除去（画像データは元々破棄済み）
+    const savedIds = new Set(ready.map(q => q.id));
+    queue = queue.filter(q => !savedIds.has(q.id));
+    selectedQueueId = queue[0]?.id || null;
+    if (queue.length === 0) updateProgressUI('', 0, false);
+
+    // 保存した最新レシートの月へ移動
+    const latest = ready[ready.length - 1].data.date;
+    if (latest && /^\d{4}-\d{2}-\d{2}$/.test(latest)) {
+      viewYear = Number(latest.slice(0, 4));
+      viewMonth = Number(latest.slice(5, 7));
+    }
+
+    renderQueueSection();
+    showToast(`${ready.length}件のレシートを保存しました`, 'success');
+    switchTab('history');
+  }
+
+  // Item Edit Modal
+  function populateCategorySelect(selectEl, selectedValue) {
+    selectEl.innerHTML = '';
+    getAllCategories().forEach(cat => {
+      const opt = document.createElement('option');
+      opt.value = cat;
+      opt.textContent = cat;
+      if (cat === selectedValue) opt.selected = true;
+      selectEl.appendChild(opt);
+    });
+  }
+
+  function getTargetRecord(mode, recordId) {
+    if (mode === 'queue') return queue.find(q => q.id === recordId)?.data || null;
+    return receipts.find(r => r.id === recordId) || null;
+  }
+
+  function openItemModal(mode, recordId, itemIndex) {
+    const rec = getTargetRecord(mode, recordId);
+    if (!rec) return;
+    editingTarget = { mode, recordId, itemIndex };
+    const isNew = itemIndex === -1;
+    const item = isNew
+      ? { item_name: '', quantity: 1, unit_price: 0, tax_rate: 8, category: '食料品' }
+      : rec.items[itemIndex];
+
+    $('itemModalTitle').querySelector('span').textContent = isNew ? '明細を追加' : '品目を編集';
+    $('miName').value = item.item_name;
+    $('miQty').value = item.quantity;
+    $('miPrice').value = item.unit_price;
+    $('miTax').value = String(item.tax_rate);
+    populateCategorySelect($('miCategory'), item.category);
+    $('deleteItemModalBtn').style.display = isNew ? 'none' : 'inline-flex';
+    $('itemModal').classList.add('open');
+  }
+
+  function closeItemModal() {
+    $('itemModal').classList.remove('open');
+    editingTarget = null;
+  }
+
+  function saveItemFromModal() {
+    if (!editingTarget) return;
+    const rec = getTargetRecord(editingTarget.mode, editingTarget.recordId);
+    if (!rec) return;
+
+    const newItem = {
+      item_name: $('miName').value.trim() || '品目',
+      quantity: Number($('miQty').value) || 1,
+      unit_price: Number($('miPrice').value) || 0,
+      tax_rate: Number($('miTax').value),
+      category: $('miCategory').value || 'その他'
+    };
+
+    if (editingTarget.itemIndex === -1) {
+      rec.items.push(newItem);
+    } else {
+      rec.items[editingTarget.itemIndex] = newItem;
+    }
+
+    if (editingTarget.mode === 'queue') {
+      renderPreviewCard();
+    } else {
+      // 履歴側の品目編集時は小計を再計算し、必要なら合計を更新
+      saveReceipts();
+      renderHistoryTab();
+    }
+    closeItemModal();
+    showToast('明細を更新しました', 'success');
+  }
+
+  function deleteItemFromModal() {
+    if (!editingTarget || editingTarget.itemIndex === -1) return;
+    const rec = getTargetRecord(editingTarget.mode, editingTarget.recordId);
+    if (!rec) return;
+    rec.items.splice(editingTarget.itemIndex, 1);
+
+    if (editingTarget.mode === 'queue') {
+      renderPreviewCard();
+    } else {
+      saveReceipts();
+      renderHistoryTab();
+    }
+    closeItemModal();
+    showToast('明細を削除しました');
+  }
+
+  // History & Aggregation Tab
+  function getMonthReceipts() {
+    const prefix = `${viewYear}-${String(viewMonth).padStart(2, '0')}`;
+    return receipts.filter(r => (r.date || '').startsWith(prefix));
+  }
+
+  function renderHistoryTab() {
+    $('currentMonthLabel').textContent = `${viewYear}年 ${viewMonth}月`;
+    const monthReceipts = getMonthReceipts();
+
+    const totalExpense = monthReceipts.reduce((sum, r) => sum + (Number(r.total_amount) || 0), 0);
+    const totalItems = monthReceipts.reduce((sum, r) => sum + (Array.isArray(r.items) ? r.items.length : 0), 0);
+
+    $('monthTotalAmount').textContent = yen(totalExpense);
+    $('monthReceiptCount').textContent = `レシート ${monthReceipts.length}件`;
+    $('monthItemCount').textContent = `品目 ${totalItems}点`;
+
+    // カテゴリ集計（品目明細ベース）
+    const catTotals = new Map();
+    monthReceipts.forEach(r => {
+      if (Array.isArray(r.items) && r.items.length > 0) {
+        r.items.forEach(it => {
+          const cat = it.category || 'その他';
+          const amt = Number(it.unit_price) || 0;
+          catTotals.set(cat, (catTotals.get(cat) || 0) + amt);
+        });
+      } else {
+        catTotals.set('その他', (catTotals.get('その他') || 0) + (Number(r.total_amount) || 0));
+      }
+    });
+
+    const sortedCats = Array.from(catTotals.entries())
+      .filter(([, amt]) => amt !== 0)
+      .sort((a, b) => b[1] - a[1]);
+
+    const catSumPositive = sortedCats.reduce((s, [, amt]) => s + Math.max(0, amt), 0) || 1;
+    const barsEl = $('categoryBars');
+
+    if (!sortedCats.length) {
+      barsEl.innerHTML = '<div class="empty-state" style="padding:18px;">この月のデータはまだありません。</div>';
+    } else {
+      barsEl.innerHTML = '';
+      sortedCats.forEach(([cat, amt]) => {
+        const pct = Math.max(0, (amt / catSumPositive) * 100);
+        const color = getCategoryColor(cat);
+        const item = document.createElement('div');
+        item.className = 'cat-bar-item' + (activeCategoryFilter === cat ? ' active-filter' : '');
+        item.innerHTML = `
+          <div class="cat-bar-top">
+            <div class="cat-bar-name">
+              <span class="cat-dot" style="background:${color}"></span>
+              <span>${escapeHtml(cat)}</span>
+            </div>
+            <div class="cat-bar-val num">
+              <span>${yen(amt)}</span>
+              <span class="cat-bar-pct">${pct.toFixed(1)}%</span>
+            </div>
+          </div>
+          <div class="cat-bar-track">
+            <div class="cat-bar-fill" style="width:${Math.min(100, pct)}%; background:${color};"></div>
+          </div>
+        `;
+        item.addEventListener('click', () => {
+          activeCategoryFilter = activeCategoryFilter === cat ? null : cat;
+          renderHistoryTab();
+        });
+        barsEl.appendChild(item);
+      });
+    }
+
+    // フィルタ表示
+    if (activeCategoryFilter) {
+      $('categoryFilterBar').style.display = 'flex';
+      $('categoryFilterLabel').textContent = `絞り込み中: ${activeCategoryFilter}`;
+    } else {
+      $('categoryFilterBar').style.display = 'none';
+    }
+
+    // 検索・カテゴリ絞り込み
+    const keyword = ($('historySearchInput').value || '').trim().toLowerCase();
+    const filtered = monthReceipts.filter(r => {
+      if (activeCategoryFilter) {
+        const hasCat = (r.items || []).some(it => (it.category || 'その他') === activeCategoryFilter);
+        if (!hasCat) return false;
+      }
+      if (keyword) {
+        const inStore = (r.store_name || '').toLowerCase().includes(keyword);
+        const inItems = (r.items || []).some(it => (it.item_name || '').toLowerCase().includes(keyword));
+        if (!inStore && !inItems) return false;
+      }
+      return true;
+    }).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created_at || '').localeCompare(a.created_at || ''));
+
+    $('historyCountLabel').textContent = `${filtered.length}件`;
+    const listEl = $('historyList');
+
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="empty-state" style="padding:20px;">該当するレシート履歴がありません。</div>';
+      return;
+    }
+
+    listEl.innerHTML = '';
+    filtered.forEach(r => {
+      const card = document.createElement('div');
+      card.className = 'history-card' + (openReceiptIds.has(r.id) ? ' open' : '');
+      const mmdd = (r.date || '').slice(5).replace('-', '/') || '--/--';
+      const mainCat = getMainCategory(r);
+      const mainColor = getCategoryColor(mainCat);
+
+      const itemsHtml = (r.items || []).map((it, idx) => {
+        const c = getCategoryColor(it.category);
+        return `<div class="history-detail-row" data-rid="${r.id}" data-idx="${idx}" style="cursor:pointer;">
+          <div style="min-width:0; flex:1;">
+            <div style="font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(it.item_name)}</div>
+            <div class="item-meta">
+              <span class="cat-badge" style="background:${c}">${escapeHtml(it.category)}</span>
+              <span class="tax-chip num">${it.tax_rate}%</span>
+              <span class="num">x${it.quantity}</span>
+            </div>
+          </div>
+          <div class="num" style="font-weight:700; ${it.unit_price < 0 ? 'color:var(--success);' : ''}">${yen(it.unit_price)}</div>
+        </div>`;
+      }).join('');
+
+      card.innerHTML = `
+        <button type="button" class="history-head">
+          <span class="history-date num">${escapeHtml(mmdd)}</span>
+          <div class="history-info">
+            <div class="history-store">${escapeHtml(r.store_name || '不明な店舗')}</div>
+            <div class="history-sub">
+              <span class="cat-badge" style="background:${mainColor}; font-size:10px; padding:1px 7px;">${escapeHtml(mainCat)}</span>
+              <span>${escapeHtml(r.payment_method || '不明')}</span>
+            </div>
+          </div>
+          <span class="history-amount num">${yen(r.total_amount)}</span>
+          <svg class="history-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="history-body">
+          <div style="padding-top:8px;">
+            ${itemsHtml || '<div class="help-text">品目明細なし</div>'}
+          </div>
+          <div class="summary-box" style="font-size:12px;">
+            <div class="summary-row"><span>小計</span><span class="num">${yen(r.subtotal)}</span></div>
+            ${r.total_discount ? `<div class="summary-row"><span>割引合計</span><span class="num">-${yen(r.total_discount)}</span></div>` : ''}
+            <div class="summary-row"><span>税8% / 税10%</span><span class="num">${yen(r.tax_8)} / ${yen(r.tax_10)}</span></div>
+          </div>
+          <div class="history-actions">
+            <button type="button" class="btn btn-secondary btn-sm btn-add-hist-item" style="flex:1;">＋ 明細を追加</button>
+            <button type="button" class="btn btn-danger btn-sm btn-del-receipt">レシート削除</button>
+          </div>
+        </div>
+      `;
+
+      card.querySelector('.history-head').addEventListener('click', () => {
+        if (openReceiptIds.has(r.id)) openReceiptIds.delete(r.id);
+        else openReceiptIds.add(r.id);
+        card.classList.toggle('open');
+      });
+
+      card.querySelectorAll('.history-detail-row').forEach(rowEl => {
+        rowEl.addEventListener('click', () => {
+          openItemModal('history', r.id, Number(rowEl.dataset.idx));
+        });
+      });
+
+      card.querySelector('.btn-add-hist-item').addEventListener('click', () => {
+        openItemModal('history', r.id, -1);
+      });
+
+      card.querySelector('.btn-del-receipt').addEventListener('click', () => {
+        if (confirm(`「${r.store_name}（${yen(r.total_amount)}）」の履歴を削除しますか？`)) {
+          receipts = receipts.filter(x => x.id !== r.id);
+          openReceiptIds.delete(r.id);
+          saveReceipts();
+          renderHistoryTab();
+          showToast('レシートを削除しました');
+        }
+      });
+
+      listEl.appendChild(card);
+    });
+  }
+
+  function getMainCategory(receipt) {
+    if (!Array.isArray(receipt.items) || !receipt.items.length) return 'その他';
+    const map = {};
+    receipt.items.forEach(it => {
+      const cat = it.category || 'その他';
+      map[cat] = (map[cat] || 0) + Math.max(0, Number(it.unit_price) || 0);
+    });
+    const best = Object.entries(map).sort((a, b) => b[1] - a[1])[0];
+    return best ? best[0] : 'その他';
+  }
+
+  // Settings Tab
+  function renderSettingsTab() {
+    updateApiKeyStatusUI();
+    updateStorageStats();
+
+    const customEl = $('customCategoryList');
+    if (!customCategories.length) {
+      customEl.innerHTML = '<span class="help-text">カスタムカテゴリはまだありません。</span>';
+    } else {
+      customEl.innerHTML = '';
+      customCategories.forEach(cat => {
+        const chip = document.createElement('span');
+        chip.className = 'tag-chip';
+        chip.innerHTML = `<span class="cat-dot" style="background:${getCategoryColor(cat)}"></span><span>${escapeHtml(cat)}</span><button type="button" aria-label="削除">×</button>`;
+        chip.querySelector('button').addEventListener('click', () => {
+          customCategories = customCategories.filter(c => c !== cat);
+          saveCustomCategories();
+          renderSettingsTab();
+          showToast(`「${cat}」を削除しました`);
+        });
+        customEl.appendChild(chip);
+      });
+    }
+
+    const defEl = $('defaultCategoryList');
+    defEl.innerHTML = '';
+    DEFAULT_CATEGORIES.forEach(cat => {
+      const chip = document.createElement('span');
+      chip.className = 'tag-chip';
+      chip.innerHTML = `<span class="cat-dot" style="background:${getCategoryColor(cat)}"></span><span>${escapeHtml(cat)}</span>`;
+      defEl.appendChild(chip);
+    });
+  }
+
+  // Export / Import
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportJson() {
+    const payload = {
+      app: 'receipt-kakeibo-ai',
+      version: 1,
+      exported_at: new Date().toISOString(),
+      custom_categories: customCategories,
+      receipts
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    downloadBlob(blob, `kakeibo_backup_${todayStr()}.json`);
+    showToast('JSONファイルを書き出しました', 'success');
+  }
+
+  function handleJsonFileSelected(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        const importedReceipts = Array.isArray(data.receipts) ? data.receipts : (Array.isArray(data) ? data : null);
+        if (!importedReceipts) throw new Error('形式が正しくありません');
+        const importedCats = Array.isArray(data.custom_categories) ? data.custom_categories : [];
+        pendingImportPayload = { receipts: importedReceipts, custom_categories: importedCats };
+        $('importSummaryText').textContent = `レシート ${importedReceipts.length}件、カスタムカテゴリ ${importedCats.length}件 が見つかりました。復元方法を選択してください。`;
+        $('importModal').classList.add('open');
+      } catch (err) {
+        showToast(`JSONの読み込みに失敗: ${err.message}`, 'error');
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  function applyImport(mode) {
+    if (!pendingImportPayload) return;
+    if (mode === 'overwrite') {
+      receipts = pendingImportPayload.receipts;
+      customCategories = Array.from(new Set(pendingImportPayload.custom_categories.filter(Boolean)));
+    } else {
+      const existingIds = new Set(receipts.map(r => r.id));
+      pendingImportPayload.receipts.forEach(r => {
+        if (!r.id) r.id = uid();
+        if (!existingIds.has(r.id)) {
+          receipts.push(r);
+          existingIds.add(r.id);
+        }
+      });
+      const catSet = new Set([...customCategories, ...pendingImportPayload.custom_categories]);
+      DEFAULT_CATEGORIES.forEach(c => catSet.delete(c));
+      customCategories = Array.from(catSet).filter(Boolean);
+    }
+    receipts.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    saveReceipts();
+    saveCustomCategories();
+    pendingImportPayload = null;
+    $('importModal').classList.remove('open');
+    renderSettingsTab();
+    showToast('データをインポートしました', 'success');
+  }
+
+  function csvCell(v) {
+    const s = String(v ?? '');
+    if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+    return s;
+  }
+
+  function exportCsv() {
+    if (!receipts.length) {
+      showToast('書き出す履歴データがありません', 'error');
+      return;
+    }
+    const headers = ['購入日', '店名', '支払い方法', '商品名', '数量', '単価・金額', '税率(%)', 'カテゴリ', 'レシート合計', '割引合計', '税8%', '税10%'];
+    const rows = [headers.map(csvCell).join(',')];
+
+    receipts.forEach(r => {
+      if (Array.isArray(r.items) && r.items.length > 0) {
+        r.items.forEach(it => {
+          rows.push([
+            r.date, r.store_name, r.payment_method,
+            it.item_name, it.quantity, it.unit_price, it.tax_rate, it.category,
+            r.total_amount, r.total_discount, r.tax_8, r.tax_10
+          ].map(csvCell).join(','));
+        });
+      } else {
+        rows.push([
+          r.date, r.store_name, r.payment_method,
+          '(明細なし)', 1, r.total_amount, 0, 'その他',
+          r.total_amount, r.total_discount, r.tax_8, r.tax_10
+        ].map(csvCell).join(','));
+      }
+    });
+
+    const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
+    const blob = new Blob([bom, rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    downloadBlob(blob, `kakeibo_details_${todayStr()}.csv`);
+    showToast('CSVファイルをダウンロードしました', 'success');
+  }
+
+  // Event Wiring
+  function bindEvents() {
+    $('themeToggleBtn').addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme');
+      applyTheme(current === 'dark' ? 'light' : 'dark');
+    });
+
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    $('goSettingsBtn').addEventListener('click', () => switchTab('settings'));
+
+    $('cameraBtn').addEventListener('click', () => $('cameraInput').click());
+    $('multiFileBtn').addEventListener('click', () => $('multiFileInput').click());
+
+    $('cameraInput').addEventListener('change', (e) => {
+      enqueueFiles(e.target.files);
+      e.target.value = '';
+    });
+    $('multiFileInput').addEventListener('change', (e) => {
+      enqueueFiles(e.target.files);
+      e.target.value = '';
+    });
+
+    $('manualAddReceiptBtn').addEventListener('click', createManualReceipt);
+
+    $('clearQueueBtn').addEventListener('click', () => {
+      if (isProcessingQueue) {
+        showToast('解析中はクリアできません', 'error');
+        return;
+      }
+      queue = [];
+      selectedQueueId = null;
+      updateProgressUI('', 0, false);
+      renderQueueSection();
+    });
+
+    $('retryParseBtn').addEventListener('click', () => {
+      const q = queue.find(x => x.id === selectedQueueId);
+      if (!q || !q.compressedBase64) return;
+      q.status = 'pending';
+      q.error = null;
+      processQueueSequentially();
+    });
+
+    // Preview field edits
+    const bindPv = (id, key, isNum = false) => {
+      $(id).addEventListener('input', (e) => {
+        const q = queue.find(x => x.id === selectedQueueId);
+        if (!q || !q.data) return;
+        q.data[key] = isNum ? (Number(e.target.value) || 0) : e.target.value;
+        if (key === 'total_amount') {
+          $('pvTotalDisplay').textContent = yen(q.data.total_amount);
+          renderQueueSection();
+        }
+        if (key === 'store_name') renderQueueSection();
+      });
+    };
+    bindPv('pvDate', 'date');
+    bindPv('pvPayment', 'payment_method');
+    bindPv('pvStore', 'store_name');
+    bindPv('pvSubtotal', 'subtotal', true);
+    bindPv('pvDiscount', 'total_discount', true);
+    bindPv('pvTax8', 'tax_8', true);
+    bindPv('pvTax10', 'tax_10', true);
+    bindPv('pvTotalInput', 'total_amount', true);
+
+    $('addItemBtn').addEventListener('click', () => {
+      if (!selectedQueueId) return;
+      openItemModal('queue', selectedQueueId, -1);
+    });
+
+    $('saveAllBtn').addEventListener('click', saveAllQueuedReceipts);
+
+    // History month switcher
+    $('prevMonthBtn').addEventListener('click', () => {
+      viewMonth--;
+      if (viewMonth < 1) { viewMonth = 12; viewYear--; }
+      activeCategoryFilter = null;
+      renderHistoryTab();
+    });
+    $('nextMonthBtn').addEventListener('click', () => {
+      viewMonth++;
+      if (viewMonth > 12) { viewMonth = 1; viewYear++; }
+      activeCategoryFilter = null;
+      renderHistoryTab();
+    });
+    $('clearCategoryFilterBtn').addEventListener('click', () => {
+      activeCategoryFilter = null;
+      renderHistoryTab();
+    });
+    $('historySearchInput').addEventListener('input', () => renderHistoryTab());
+
+    // Settings
+    $('saveApiKeyBtn').addEventListener('click', () => {
+      const key = $('apiKeyInput').value.trim();
+      if (!key) {
+        showToast('APIキーを入力してください', 'error');
+        return;
+      }
+      localStorage.setItem(STORAGE_KEYS.API_KEY, key);
+      localStorage.setItem(STORAGE_KEYS.MODEL, $('modelSelect').value);
+      updateApiKeyStatusUI();
+      showToast('APIキーとモデル設定を保存しました', 'success');
+    });
+    $('modelSelect').addEventListener('change', () => {
+      localStorage.setItem(STORAGE_KEYS.MODEL, $('modelSelect').value);
+    });
+    $('deleteApiKeyBtn').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEYS.API_KEY);
+      $('apiKeyInput').value = '';
+      updateApiKeyStatusUI();
+      showToast('APIキーを削除しました');
+    });
+
+    $('addCategoryBtn').addEventListener('click', () => {
+      const val = $('customCategoryInput').value.trim();
+      if (!val) return;
+      if (getAllCategories().includes(val)) {
+        showToast('すでに同じカテゴリが存在します', 'error');
+        return;
+      }
+      customCategories.push(val);
+      saveCustomCategories();
+      $('customCategoryInput').value = '';
+      renderSettingsTab();
+      showToast(`「${val}」を追加しました`, 'success');
+    });
+
+    $('exportJsonBtn').addEventListener('click', exportJson);
+    $('importJsonBtn').addEventListener('click', () => $('importJsonInput').click());
+    $('importJsonInput').addEventListener('change', (e) => {
+      handleJsonFileSelected(e.target.files[0]);
+      e.target.value = '';
+    });
+    $('exportCsvBtn').addEventListener('click', exportCsv);
+
+    $('clearAllDataBtn').addEventListener('click', () => {
+      if (!receipts.length) {
+        showToast('削除するデータがありません');
+        return;
+      }
+      if (confirm(`保存済みのレシート ${receipts.length}件 をすべて削除します。よろしいですか？`)) {
+        receipts = [];
+        openReceiptIds.clear();
+        saveReceipts();
+        renderSettingsTab();
+        showToast('すべての履歴を削除しました');
+      }
+    });
+
+    // Modals
+    $('closeItemModalBtn').addEventListener('click', closeItemModal);
+    $('saveItemModalBtn').addEventListener('click', saveItemFromModal);
+    $('deleteItemModalBtn').addEventListener('click', deleteItemFromModal);
+    $('itemModal').addEventListener('click', (e) => {
+      if (e.target === $('itemModal')) closeItemModal();
+    });
+
+    $('closeImportModalBtn').addEventListener('click', () => $('importModal').classList.remove('open'));
+    $('importMergeBtn').addEventListener('click', () => applyImport('merge'));
+    $('importOverwriteBtn').addEventListener('click', () => applyImport('overwrite'));
+    $('importModal').addEventListener('click', (e) => {
+      if (e.target === $('importModal')) $('importModal').classList.remove('open');
+    });
+  }
+
+  // Init
+  loadState();
+  bindEvents();
+  renderQueueSection();
+  updateStorageStats();
+})();
+</script>
+</body>
+</html>
