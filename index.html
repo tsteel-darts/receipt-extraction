@@ -1488,12 +1488,14 @@
       required: ['date', 'store_name', 'payment_method', 'subtotal', 'total_discount', 'tax_8', 'tax_10', 'total_amount', 'items']
     };
 
-    const promptText = [
+        const promptText = [
       'この日本のレシート画像から支出情報を正確に抽出し、指定されたJSONスキーマに従って出力してください。',
       `- 今日の日付は ${todayStr()} です。日付が印字されていない場合は今日の日付を使用してください。`,
       '- 軽減税率（*印や※印など）の商品は tax_rate を 8、通常税率は 10、非課税・対象外は 0 にしてください。',
       '- 値引き・割引行も1行として items に含め、unit_price はマイナス値にしてください。',
       '- total_discount には割引合計額を正の数値（または0）で入れてください。',
+      '- unit_price には、1個や1Lあたりの単価ではなく、必ずその行の「最終支払金額（計算後の金額）」を入れてください。',
+      '- ガソリンや量り売りなど「単価 × 数量 ＝ 行の金額」がすでに計算されて印字されている行は、二重計算を防ぐため quantity（数量）を 1 とし、必要に応じて item_name に「(25.5L @175円)」のように詳細を含めてください。',
       `- category は次の候補から最も適切なものを選択してください: ${categories.join(', ')}`
     ].join('\n');
 
