@@ -6,9 +6,10 @@
 <meta name="theme-color" content="#0f172a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" type="image/png" href="icon.png">
 <title>レシート家計簿 AI</title>
-<link rel="manifest" href="manifest.json?v=2">
-<link rel="apple-touch-icon" href="icon.png?v=2">
 <style>
   :root {
     --bg: #0f172a;
@@ -1112,8 +1113,8 @@
       <div class="field" style="margin-bottom:12px;">
         <label for="modelSelect">使用モデル</label>
         <select id="modelSelect" class="select">
-          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（高速・軽量・おすすめ）</option>
-          <option value="gemini-3.8-flash">gemini-3.8-flash（高精度）</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（デフォルト・高速軽量）</option>
+          <option value="gemini-3.8-flash">gemini-3.8-flash（高精度版）</option>
         </select>
       </div>
       <div style="display:flex; gap:8px;">
@@ -1196,15 +1197,15 @@
     </h3>
     <div class="field" style="margin-bottom:10px;">
       <label for="miName">商品名</label>
-      <input id="miName" type="text" class="input" placeholder="例：牛乳 1L">
+      <input id="miName" type="text" class="input" placeholder="例：牛乳 1L / レギュラーガソリン (25.5L @175円)">
     </div>
     <div class="field-grid">
       <div class="field">
-        <label for="miQty">数量</label>
+        <label for="miQty">数量（計量済みは1）</label>
         <input id="miQty" type="number" step="any" class="input num" value="1">
       </div>
       <div class="field">
-        <label for="miPrice">金額／単価（値引きはマイナス）</label>
+        <label for="miPrice">行の支払金額（値引きはマイナス）</label>
         <input id="miPrice" type="number" class="input num" placeholder="0">
       </div>
     </div>
@@ -1257,6 +1258,9 @@
     CUSTOM_CATS: 'rk_custom_categories',
     RECEIPTS: 'rk_receipts_v1'
   };
+
+  const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+  const AVAILABLE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 
   const DEFAULT_CATEGORIES = [
     '食料品', 'お酒・嗜好品', '外食・カフェ', 'コンビニ・軽食',
@@ -1349,8 +1353,12 @@
 
     const apiKey = localStorage.getItem(STORAGE_KEYS.API_KEY) || '';
     $('apiKeyInput').value = apiKey;
-    const model = localStorage.getItem(STORAGE_KEYS.MODEL) || 'gemini-3.5-flash-lite';
-    $('modelSelect').value = model;
+
+    const savedModel = localStorage.getItem(STORAGE_KEYS.MODEL) || DEFAULT_MODEL;
+    const validModel = AVAILABLE_MODELS.includes(savedModel) ? savedModel : DEFAULT_MODEL;
+    $('modelSelect').value = validModel;
+    localStorage.setItem(STORAGE_KEYS.MODEL, validModel);
+
     updateApiKeyStatusUI();
   }
 
@@ -1440,7 +1448,6 @@
           ctx.drawImage(img, 0, 0, w, h);
           const dataUrl = canvas.toDataURL('image/jpeg', quality);
           const base64 = dataUrl.split(',')[1];
-          // プレビュー用の軽量サムネイル（解析後に即破棄するためメモリのみ保持）
           resolve({ base64, dataUrl });
         };
         img.src = reader.result;
@@ -1453,7 +1460,8 @@
   async function analyzeReceiptWithGemini(base64Jpeg) {
     const apiKey = (localStorage.getItem(STORAGE_KEYS.API_KEY) || '').trim();
     if (!apiKey) throw new Error('APIキーが設定されていません');
-    const model = localStorage.getItem(STORAGE_KEYS.MODEL) || 'gemini-3.5-flash-lite';
+    const savedModel = localStorage.getItem(STORAGE_KEYS.MODEL) || DEFAULT_MODEL;
+    const model = AVAILABLE_MODELS.includes(savedModel) ? savedModel : DEFAULT_MODEL;
     const categories = getAllCategories();
 
     const responseSchema = {
@@ -1475,9 +1483,18 @@
           items: {
             type: 'OBJECT',
             properties: {
-              item_name: { type: 'STRING', description: '商品名または値引き内容' },
-              quantity: { type: 'NUMBER', description: '数量（記載がなければ1）' },
-              unit_price: { type: 'NUMBER', description: '単価または行の金額（値引き行の場合はマイナス値）' },
+              item_name: {
+                type: 'STRING',
+                description: '商品名。ガソリンや量り売りの場合は必要に応じて「レギュラーガソリン (25.5L @175円)」のように詳細を含める'
+              },
+              quantity: {
+                type: 'NUMBER',
+                description: '数量。ガソリンや量り売りなど「単価×数量＝行の金額」がすでに計算されて印字されている行は、二重計算を防ぐため必ず 1 とすること'
+              },
+              unit_price: {
+                type: 'NUMBER',
+                description: 'その行の最終的な支払金額（計算後の小計額）。1個や1Lあたりの単価ではなく、数量を掛けた後の行の支払金額を入れること（値引き行の場合はマイナス値）'
+              },
               tax_rate: { type: 'INTEGER', description: '税率 8, 10, または 0' },
               category: { type: 'STRING', enum: categories }
             },
@@ -1488,14 +1505,14 @@
       required: ['date', 'store_name', 'payment_method', 'subtotal', 'total_discount', 'tax_8', 'tax_10', 'total_amount', 'items']
     };
 
-        const promptText = [
+    const promptText = [
       'この日本のレシート画像から支出情報を正確に抽出し、指定されたJSONスキーマに従って出力してください。',
       `- 今日の日付は ${todayStr()} です。日付が印字されていない場合は今日の日付を使用してください。`,
       '- 軽減税率（*印や※印など）の商品は tax_rate を 8、通常税率は 10、非課税・対象外は 0 にしてください。',
+      '- 【重要】items の unit_price には、1個や1Lあたりの単価ではなく「その行の最終的な支払金額（計算後の小計額）」を入れてください。',
+      '- 【重要】ガソリンや量り売りなど「単価 × 数量 ＝ 行の金額」がすでに印字されている行は、二重計算を防ぐため quantity を必ず 1 とし、item_name に「レギュラーガソリン (25.5L @175円)」のように詳細を含めてください。',
       '- 値引き・割引行も1行として items に含め、unit_price はマイナス値にしてください。',
       '- total_discount には割引合計額を正の数値（または0）で入れてください。',
-      '- unit_price には、1個や1Lあたりの単価ではなく、必ずその行の「最終支払金額（計算後の金額）」を入れてください。',
-      '- ガソリンや量り売りなど「単価 × 数量 ＝ 行の金額」がすでに計算されて印字されている行は、二重計算を防ぐため quantity（数量）を 1 とし、必要に応じて item_name に「(25.5L @175円)」のように詳細を含めてください。',
       `- category は次の候補から最も適切なものを選択してください: ${categories.join(', ')}`
     ].join('\n');
 
@@ -1623,7 +1640,7 @@
         const parsed = await analyzeReceiptWithGemini(item.compressedBase64);
         item.data = parsed;
         item.status = 'done';
-        // 重要: 解析完了後、元画像データ（base64）は即時破棄しメモリを解放
+        // 解析完了後、元画像データは一切保存せず破棄
         item.compressedBase64 = null;
         item.thumbUrl = null;
       } catch (err) {
@@ -1832,17 +1849,14 @@
       receipts.push(record);
     });
 
-    // 日付降順でソート
     receipts.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created_at || '').localeCompare(a.created_at || ''));
     saveReceipts();
 
-    // 保存済みのものをキューから除去（画像データは元々破棄済み）
     const savedIds = new Set(ready.map(q => q.id));
     queue = queue.filter(q => !savedIds.has(q.id));
     selectedQueueId = queue[0]?.id || null;
     if (queue.length === 0) updateProgressUI('', 0, false);
 
-    // 保存した最新レシートの月へ移動
     const latest = ready[ready.length - 1].data.date;
     if (latest && /^\d{4}-\d{2}-\d{2}$/.test(latest)) {
       viewYear = Number(latest.slice(0, 4));
@@ -1917,7 +1931,6 @@
     if (editingTarget.mode === 'queue') {
       renderPreviewCard();
     } else {
-      // 履歴側の品目編集時は小計を再計算し、必要なら合計を更新
       saveReceipts();
       renderHistoryTab();
     }
@@ -1958,7 +1971,7 @@
     $('monthReceiptCount').textContent = `レシート ${monthReceipts.length}件`;
     $('monthItemCount').textContent = `品目 ${totalItems}点`;
 
-    // カテゴリ集計（品目明細ベース）
+    // カテゴリ集計（各明細の unit_price＝行の支払金額 を合算）
     const catTotals = new Map();
     monthReceipts.forEach(r => {
       if (Array.isArray(r.items) && r.items.length > 0) {
@@ -2011,7 +2024,6 @@
       });
     }
 
-    // フィルタ表示
     if (activeCategoryFilter) {
       $('categoryFilterBar').style.display = 'flex';
       $('categoryFilterLabel').textContent = `絞り込み中: ${activeCategoryFilter}`;
@@ -2019,7 +2031,6 @@
       $('categoryFilterBar').style.display = 'none';
     }
 
-    // 検索・カテゴリ絞り込み
     const keyword = ($('historySearchInput').value || '').trim().toLowerCase();
     const filtered = monthReceipts.filter(r => {
       if (activeCategoryFilter) {
@@ -2251,7 +2262,7 @@
       showToast('書き出す履歴データがありません', 'error');
       return;
     }
-    const headers = ['購入日', '店名', '支払い方法', '商品名', '数量', '単価・金額', '税率(%)', 'カテゴリ', 'レシート合計', '割引合計', '税8%', '税10%'];
+    const headers = ['購入日', '店名', '支払い方法', '商品名', '数量', '行の支払金額', '税率(%)', 'カテゴリ', 'レシート合計', '割引合計', '税8%', '税10%'];
     const rows = [headers.map(csvCell).join(',')];
 
     receipts.forEach(r => {
@@ -2324,7 +2335,6 @@
       processQueueSequentially();
     });
 
-    // Preview field edits
     const bindPv = (id, key, isNum = false) => {
       $(id).addEventListener('input', (e) => {
         const q = queue.find(x => x.id === selectedQueueId);
@@ -2353,7 +2363,6 @@
 
     $('saveAllBtn').addEventListener('click', saveAllQueuedReceipts);
 
-    // History month switcher
     $('prevMonthBtn').addEventListener('click', () => {
       viewMonth--;
       if (viewMonth < 1) { viewMonth = 12; viewYear--; }
@@ -2372,7 +2381,6 @@
     });
     $('historySearchInput').addEventListener('input', () => renderHistoryTab());
 
-    // Settings
     $('saveApiKeyBtn').addEventListener('click', () => {
       const key = $('apiKeyInput').value.trim();
       if (!key) {
@@ -2386,6 +2394,7 @@
     });
     $('modelSelect').addEventListener('change', () => {
       localStorage.setItem(STORAGE_KEYS.MODEL, $('modelSelect').value);
+      showToast(`モデルを ${$('modelSelect').value} に変更しました`, 'success');
     });
     $('deleteApiKeyBtn').addEventListener('click', () => {
       localStorage.removeItem(STORAGE_KEYS.API_KEY);
@@ -2430,7 +2439,6 @@
       }
     });
 
-    // Modals
     $('closeItemModalBtn').addEventListener('click', closeItemModal);
     $('saveItemModalBtn').addEventListener('click', saveItemFromModal);
     $('deleteItemModalBtn').addEventListener('click', deleteItemFromModal);
