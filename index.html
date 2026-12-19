@@ -1110,8 +1110,8 @@
       <div class="field" style="margin-bottom:12px;">
         <label for="modelSelect">使用モデル</label>
         <select id="modelSelect" class="select">
-          <option value="gemini-2.5-flash">gemini-2.5-flash（推奨）</option>
-          <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite（高速・軽量）</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（高速・軽量・おすすめ）</option>
+          <option value="gemini-3.8-flash">gemini-3.8-flash（高精度）</option>
         </select>
       </div>
       <div style="display:flex; gap:8px;">
@@ -1347,7 +1347,7 @@
 
     const apiKey = localStorage.getItem(STORAGE_KEYS.API_KEY) || '';
     $('apiKeyInput').value = apiKey;
-    const model = localStorage.getItem(STORAGE_KEYS.MODEL) || 'gemini-2.5-flash';
+    const model = localStorage.getItem(STORAGE_KEYS.MODEL) || 'gemini-3.5-flash-lite';
     $('modelSelect').value = model;
     updateApiKeyStatusUI();
   }
@@ -1451,7 +1451,7 @@
   async function analyzeReceiptWithGemini(base64Jpeg) {
     const apiKey = (localStorage.getItem(STORAGE_KEYS.API_KEY) || '').trim();
     if (!apiKey) throw new Error('APIキーが設定されていません');
-    const model = localStorage.getItem(STORAGE_KEYS.MODEL) || 'gemini-2.5-flash';
+    const model = localStorage.getItem(STORAGE_KEYS.MODEL) || 'gemini-3.5-flash-lite';
     const categories = getAllCategories();
 
     const responseSchema = {
